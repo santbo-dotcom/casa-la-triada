@@ -292,7 +292,7 @@
       <option value="devolucion">Devoluciones</option>
     </select>
   </div>
-  <div class="panel"><table>
+  <div class="panel" id="solTabla" style="scroll-margin-top:90px"><table>
     <thead><tr><th>Fecha</th><th>Contrato</th><th>Tipo</th><th>Concepto</th><th class="num">Valor</th><th>Nota</th><th></th></tr></thead>
     <tbody id="solBody"></tbody>
   </table></div>
@@ -1485,6 +1485,18 @@ async function importarPegado(){
 }
 
 
+// ----- Ir a cada sección al tocar los cuadros grandes -----
+function solIr(donde){
+  let el;
+  if(donde==='prestamo'){ $('solFiltro').value='prestamo'; $('solContrato').value=''; renderSoldador(); el=$('solTabla'); }
+  else { if($('solFiltro').value || $('solContrato').value){ $('solFiltro').value=''; $('solContrato').value=''; renderSoldador(); }
+    el = donde==='cuadre'? $('solCuadre') : $('solTotal'); }
+  if(!el) return;
+  el.scrollIntoView({behavior:'smooth', block:'start'});
+  el.style.transition='box-shadow .3s'; el.style.boxShadow='0 0 0 3px var(--brand)';
+  setTimeout(()=>{ el.style.boxShadow=''; }, 1400);
+}
+
 // ----- Cuadro grande: disponible en su caja y lo que debe -----
 function renderSolGrande(){
   const el = $('solGrande'); if(!el) return;
@@ -1492,14 +1504,14 @@ function renderSolGrande(){
   const cj = calcCajaSol(); const cajaIni = cj.ini, cajaEst = cj.est;
   const debe = Math.max(calcSoldador().prestPend, 0);
   const fin = debeAlFinal();
-  const caja = (v,t,c,sub)=>`<div style="flex:1 1 150px;background:${c};border-radius:14px;padding:12px 14px">
+  const caja = (v,t,c,sub,go)=>`<div role="button" tabindex="0" onclick="solIr('${go}')" onkeydown="if(event.key==='Enter')solIr('${go}')" style="flex:1 1 150px;background:${c};border-radius:14px;padding:12px 14px;cursor:pointer">
       <div style="font-size:12px;font-weight:700;opacity:.8;text-transform:uppercase;letter-spacing:.4px">${t}</div>
       <div style="font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums">${money(v)}</div>
-      <div style="font-size:12px;opacity:.8">${sub}</div></div>`;
+      <div style="font-size:12px;opacity:.8">${sub} ›</div></div>`;
   el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
-    ${caja(cajaIni+cajaEst,'💵 Disponible en su caja','var(--good-soft)','para seguir la obra')}
-    ${caja(debe,'🔁 Nos debe hoy','var(--bad-soft)','préstamo pendiente de devolver')}
-    ${caja(Math.abs(fin), '📌 Nos debe al final','var(--warn-soft)', 'préstamo + plata que tiene en caja')}
+    ${caja(cajaIni+cajaEst,'💵 Disponible en su caja','var(--good-soft)','para seguir la obra','total')}
+    ${caja(debe,'🔁 Nos debe hoy','var(--bad-soft)','préstamo pendiente de devolver','prestamo')}
+    ${caja(Math.abs(fin), '📌 Nos debe al final','var(--warn-soft)', 'préstamo + plata que tiene en caja','cuadre')}
   </div>`;
 }
 
