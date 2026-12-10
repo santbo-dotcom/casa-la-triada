@@ -274,6 +274,7 @@
   <div id="solAvance"></div>
   <div class="cards" id="solCards"></div>
   <div id="solCuadre"></div>
+  <div id="solCruce"></div>
   <div class="toolbar">
     <button class="btn solo-admin" onclick="abrirSolMov()">＋ Nuevo movimiento</button>
     <select id="solContrato" onchange="renderSoldador()">
@@ -1099,6 +1100,7 @@ function renderSoldador(){
     ${esSoldador()? '' : `<p class="muted" style="margin-top:8px">El adelanto cuenta como pago del contrato; el préstamo es aparte y se debe devolver. Solo se descuenta del pago final si así lo acuerdan. Esta pestaña lleva las cuentas con el soldador: la plata que sale de caja se registra aparte en <b>Ingresos y Egresos</b>.</p>`}
   </div>`;
 
+  renderSolCruce();
   const f = $('solFiltro').value;
   const lista = state.soldador.filter(m=>(!f||m.tipo===f) && (!ct || (m.contrato||'estructura')===ct));
   cont.innerHTML = lista.map(m=>{
@@ -1466,6 +1468,31 @@ async function importarPegado(){
   if(ok){ dlgPegarAPU.close(); alert(`Listo: se importaron ${aImportar.length} APU con ${lineasRows.length} insumos.`); }
 }
 
+
+// ----- Cruce con Ingresos y Egresos (caja) -----
+function movsCajaSoldador(){
+  return state.movimientos.filter(m=>m.tipo==='e' && /soldad|jovan|yacum/i.test(m.concepto||''));
+}
+function renderSolCruce(){
+  const el = $('solCruce'); if(!el) return;
+  if(esSoldador()){ el.innerHTML=''; return; }
+  const caja = movsCajaSoldador();
+  const totCaja = caja.reduce((a,m)=>a+m.valor,0);
+  const entregado = state.soldador.filter(m=>m.tipo==='adelanto'||m.tipo==='prestamo').reduce((a,m)=>a+m.valor,0);
+  const dif = totCaja - entregado;
+  const estado = Math.abs(dif)<1 ? '<span class="tag aporte">✓ Cuadra</span>'
+    : `<span class="tag rojo">⚠ Diferencia ${money(Math.abs(dif))} ${dif>0?'(salió más de caja que lo registrado aquí)':'(aquí hay más que lo que salió de caja)'}</span>`;
+  el.innerHTML = `<div class="socpanel" style="border-left-color:var(--info)">
+    <h3>🔗 Cruce con Ingresos y Egresos</h3>
+    <p class="muted">Pagos de caja cuyo concepto dice "soldador" o "Jovany", comparados con los adelantos y préstamos de esta pestaña.</p>
+    <div style="overflow-x:auto"><table style="min-width:0"><tbody>
+      ${caja.map(m=>`<tr><td style="white-space:nowrap">${fechaCorta(m.fecha)}</td><td>${esc(m.concepto)}</td><td class="num">${money(m.valor)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No hay pagos al soldador en caja.</td></tr>'}
+      <tr><td colspan="2"><b>Salió de caja</b></td><td class="num"><b>${money(totCaja)}</b></td></tr>
+      <tr><td colspan="2"><b>Adelantos + préstamos registrados aquí</b></td><td class="num"><b>${money(entregado)}</b></td></tr>
+    </tbody></table></div>
+    <p style="margin-top:8px">${estado}</p>
+  </div>`;
+}
 
 // ----- Avance del soldador y recibos -----
 function renderSolAvance(c){
