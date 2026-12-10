@@ -1067,7 +1067,7 @@ function calcCajaSol(){
   const est = Math.max(suma('estructura','adelanto') + suma('estructura','prestamo') - gastadoRec, 0);
   return { ini, est, total: ini+est };
 }
-function debeAlFinal(){ return calcSoldador().prestPend - calcCajaSol().total; } // >0: nos debe; <0: tiene de más
+function debeAlFinal(){ return Math.max(calcSoldador().prestPend,0) + calcCajaSol().total; } // al cerrar: devuelve el préstamo + lo que le sobre en caja
 function calcSoldador(ct){
   const s = t => state.soldador.filter(x=>x.tipo===t && (!ct || (x.contrato||'estructura')===ct)).reduce((a,x)=>a+x.valor,0);
   const cargos=s('cargo'), adelantos=s('adelanto'), prestamos=s('prestamo'), devol=s('devolucion');
@@ -1091,7 +1091,7 @@ function renderSoldador(){
   renderSolRecibos();
   const fin = debeAlFinal(), caja = calcCajaSol().total;
   const cuadreCls = fin>0? 'bad' : fin<0? 'warn' : 'good';
-  const cuadreLbl = fin>0? 'nos debería al cerrar el proyecto' : fin<0? 'tiene en caja más de lo que debe' : 'cuentas saldadas';
+  const cuadreLbl = fin>0? 'nos debería al cerrar el proyecto' : fin<0? 'cuentas saldadas' : 'cuentas saldadas';
   $('solCards').innerHTML = `
     <div class="card"><div class="lbl">Valor del contrato${ct? ' ('+NOM_CONTRATO[ct].toLowerCase()+')':''}</div><div class="val">${money(c.cargos)}</div><div class="sub">mano de obra, instalación y adicionales</div></div>
     <div class="card warn"><div class="lbl">Adelantos de obra</div><div class="val">${money(c.adelantos)}</div><div class="sub">pago por trabajos y adelantos · no se devuelven</div></div>
@@ -1110,8 +1110,8 @@ function renderSoldador(){
         ${fila('Préstamos entregados', money(c.prestamos))}
         ${fila('− Devoluciones', money(c.devol))}
         ${fila('= Lo único que el soldador debe (préstamo)', money(c.prestPend), true)}
-        ${fila('− Plata que tiene en su caja para seguir la obra', money(caja))}
-        ${fila(fin>=0? '= Nos debería al final del proyecto' : '= Tiene de más en caja', money(Math.abs(fin)), true)}
+        ${fila('+ Plata que tiene en su caja (se devuelve al cerrar)', money(caja))}
+        ${fila('= Nos debería al final del proyecto', money(Math.abs(fin)), true)}
       </tbody></table></div>
     ${esSoldador()? '' : `<p class="muted" style="margin-top:8px">Los adelantos son pago por trabajos extras, platinas y adelantos de la obra: no se devuelven. Solo el préstamo se debe devolver, y se descuenta del pago final si así lo acuerdan. Esta pestaña lleva las cuentas con el soldador: la plata que sale de caja se registra aparte en <b>Ingresos y Egresos</b>.</p>`}
   </div>`;
@@ -1499,7 +1499,7 @@ function renderSolGrande(){
   el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
     ${caja(cajaIni+cajaEst,'💵 Disponible en su caja','var(--good-soft)','para seguir la obra')}
     ${caja(debe,'🔁 Nos debe hoy','var(--bad-soft)','préstamo pendiente de devolver')}
-    ${caja(Math.abs(fin), fin>=0?'📌 Nos debe al final':'📌 Tiene de más','var(--warn-soft)', fin>=0?'préstamo menos lo que tiene en caja':'tiene en caja más que el préstamo')}
+    ${caja(Math.abs(fin), '📌 Nos debe al final','var(--warn-soft)', 'préstamo + plata que tiene en caja')}
   </div>`;
 }
 
