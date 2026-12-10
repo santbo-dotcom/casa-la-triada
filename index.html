@@ -271,6 +271,7 @@
 </section>
 
 <section id="soldador">
+  <div id="solGrande"></div>
   <div id="solTotal"></div>
   <div id="solAvance"></div>
   <div class="cards" id="solCards"></div>
@@ -1075,6 +1076,7 @@ function renderSoldador(){
   const ct = $('solContrato').value;
   const c = calcSoldador(ct);
   const neto = c.neto;
+  renderSolGrande();
   renderSolTotal();
   renderSolAvance(calcSoldador('estructura'));
   renderSolRecibos();
@@ -1471,6 +1473,24 @@ async function importarPegado(){
   if(ok){ dlgPegarAPU.close(); alert(`Listo: se importaron ${aImportar.length} APU con ${lineasRows.length} insumos.`); }
 }
 
+
+// ----- Cuadro grande: disponible en su caja y lo que debe -----
+function renderSolGrande(){
+  const el = $('solGrande'); if(!el) return;
+  const suma = (ct,t)=> state.soldador.filter(m=>(m.contrato||'estructura')===ct && m.tipo===t).reduce((a,m)=>a+m.valor,0);
+  const cajaIni = Math.max(suma('inicial','adelanto') + suma('inicial','prestamo') - suma('inicial','cargo'), 0);
+  const gastadoRec = state.recibos.reduce((a,r)=>a+(r.valor||0),0);
+  const cajaEst = Math.max(suma('estructura','adelanto') + suma('estructura','prestamo') - gastadoRec, 0);
+  const debe = Math.max(calcSoldador().prestPend, 0);
+  const caja = (v,t,c,sub)=>`<div style="flex:1 1 150px;background:${c};border-radius:14px;padding:12px 14px">
+      <div style="font-size:12px;font-weight:700;opacity:.8;text-transform:uppercase;letter-spacing:.4px">${t}</div>
+      <div style="font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums">${money(v)}</div>
+      <div style="font-size:12px;opacity:.8">${sub}</div></div>`;
+  el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+    ${caja(cajaIni+cajaEst,'💵 Disponible en su caja','var(--good-soft)','para seguir la obra')}
+    ${caja(debe,'🔁 Nos debe','var(--bad-soft)','préstamo pendiente de devolver')}
+  </div>`;
+}
 
 // ----- Total entregado al soldador, con desglose -----
 function renderSolTotal(){
