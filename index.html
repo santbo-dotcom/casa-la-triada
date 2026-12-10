@@ -1059,6 +1059,15 @@ const TIPOS_SOL = {
   cargo:     {n:'Cargo al contrato', cls:'',       ayuda:'Lo que vale su trabajo: mano de obra, instalación por kilo u otros adicionales acordados.'}
 };
 const NOM_CONTRATO = {estructura:'Estructura', inicial:'Inicial'};
+// Plata que aún tiene el soldador en la mano, y cuánto nos debería al cerrar el proyecto
+function calcCajaSol(){
+  const suma = (ct,t)=> state.soldador.filter(m=>(m.contrato||'estructura')===ct && m.tipo===t).reduce((a,m)=>a+m.valor,0);
+  const ini = Math.max(suma('inicial','adelanto') + suma('inicial','prestamo') - suma('inicial','cargo'), 0);
+  const gastadoRec = state.recibos.reduce((a,r)=>a+(r.valor||0),0);
+  const est = Math.max(suma('estructura','adelanto') + suma('estructura','prestamo') - gastadoRec, 0);
+  return { ini, est, total: ini+est };
+}
+function debeAlFinal(){ return calcSoldador().prestPend - calcCajaSol().total; } // >0: nos debe; <0: tiene de más
 function calcSoldador(ct){
   const s = t => state.soldador.filter(x=>x.tipo===t && (!ct || (x.contrato||'estructura')===ct)).reduce((a,x)=>a+x.valor,0);
   const cargos=s('cargo'), adelantos=s('adelanto'), prestamos=s('prestamo'), devol=s('devolucion');
@@ -1080,14 +1089,15 @@ function renderSoldador(){
   renderSolTotal();
   renderSolAvance(calcSoldador('estructura'));
   renderSolRecibos();
-  const cuadreCls = neto>0? 'warn' : neto<0? 'bad' : 'good';
-  const cuadreLbl = neto>0? 'Se le pagaría al soldador' : neto<0? 'El soldador nos debe' : 'Cuentas saldadas';
+  const fin = debeAlFinal(), caja = calcCajaSol().total;
+  const cuadreCls = fin>0? 'bad' : fin<0? 'warn' : 'good';
+  const cuadreLbl = fin>0? 'nos debería al cerrar el proyecto' : fin<0? 'tiene en caja más de lo que debe' : 'cuentas saldadas';
   $('solCards').innerHTML = `
     <div class="card"><div class="lbl">Valor del contrato${ct? ' ('+NOM_CONTRATO[ct].toLowerCase()+')':''}</div><div class="val">${money(c.cargos)}</div><div class="sub">mano de obra, instalación y adicionales</div></div>
     <div class="card warn"><div class="lbl">Adelantos de obra</div><div class="val">${money(c.adelantos)}</div><div class="sub">pago por trabajos y adelantos · no se devuelven</div></div>
     <div class="card"><div class="lbl">Falta por pagar del contrato</div><div class="val">${money(Math.max(c.falta,0))}</div><div class="sub">${!c.cargos? 'el contrato aún no tiene valor cargado' : c.falta<0? 'los adelantos superan el contrato' : Math.round(c.adelantos/c.cargos*100)+'% ya adelantado'}</div></div>
     <div class="card ${c.prestPend>0?'bad':'good'}"><div class="lbl">El soldador debe (préstamo)</div><div class="val">${money(c.prestPend)}</div><div class="sub">prestado ${money(c.prestamos)} · devuelto ${money(c.devol)}</div></div>
-    <div class="card ${cuadreCls}"><div class="lbl">Cuadre si se descuenta el préstamo</div><div class="val">${money(Math.abs(neto))}</div><div class="sub">${cuadreLbl}</div></div>`;
+    <div class="card ${cuadreCls}"><div class="lbl">Nos debe al final del proyecto</div><div class="val">${money(Math.abs(fin))}</div><div class="sub">${cuadreLbl}</div></div>`;
 
   const fila = (txt, val, fuerte) => `<tr><td${fuerte?' style="font-weight:800"':''}>${txt}</td><td class="num"${fuerte?' style="font-weight:800"':''}>${val}</td></tr>`;
   $('solCuadre').innerHTML = `<div class="socpanel" style="border-left-color:var(--info)">
@@ -1100,7 +1110,8 @@ function renderSoldador(){
         ${fila('Préstamos entregados', money(c.prestamos))}
         ${fila('− Devoluciones', money(c.devol))}
         ${fila('= Lo único que el soldador debe (préstamo)', money(c.prestPend), true)}
-        ${fila(neto>=0? 'Si se descuenta el préstamo, se le pagan' : 'Si se descuenta el préstamo, el soldador nos debe', money(Math.abs(neto)), true)}
+        ${fila('− Plata que tiene en su caja para seguir la obra', money(caja))}
+        ${fila(fin>=0? '= Nos debería al final del proyecto' : '= Tiene de más en caja', money(Math.abs(fin)), true)}
       </tbody></table></div>
     ${esSoldador()? '' : `<p class="muted" style="margin-top:8px">Los adelantos son pago por trabajos extras, platinas y adelantos de la obra: no se devuelven. Solo el préstamo se debe devolver, y se descuenta del pago final si así lo acuerdan. Esta pestaña lleva las cuentas con el soldador: la plata que sale de caja se registra aparte en <b>Ingresos y Egresos</b>.</p>`}
   </div>`;
@@ -1478,17 +1489,17 @@ async function importarPegado(){
 function renderSolGrande(){
   const el = $('solGrande'); if(!el) return;
   const suma = (ct,t)=> state.soldador.filter(m=>(m.contrato||'estructura')===ct && m.tipo===t).reduce((a,m)=>a+m.valor,0);
-  const cajaIni = Math.max(suma('inicial','adelanto') + suma('inicial','prestamo') - suma('inicial','cargo'), 0);
-  const gastadoRec = state.recibos.reduce((a,r)=>a+(r.valor||0),0);
-  const cajaEst = Math.max(suma('estructura','adelanto') + suma('estructura','prestamo') - gastadoRec, 0);
+  const cj = calcCajaSol(); const cajaIni = cj.ini, cajaEst = cj.est;
   const debe = Math.max(calcSoldador().prestPend, 0);
+  const fin = debeAlFinal();
   const caja = (v,t,c,sub)=>`<div style="flex:1 1 150px;background:${c};border-radius:14px;padding:12px 14px">
       <div style="font-size:12px;font-weight:700;opacity:.8;text-transform:uppercase;letter-spacing:.4px">${t}</div>
       <div style="font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums">${money(v)}</div>
       <div style="font-size:12px;opacity:.8">${sub}</div></div>`;
   el.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
     ${caja(cajaIni+cajaEst,'💵 Disponible en su caja','var(--good-soft)','para seguir la obra')}
-    ${caja(debe,'🔁 Nos debe','var(--bad-soft)','préstamo pendiente de devolver')}
+    ${caja(debe,'🔁 Nos debe hoy','var(--bad-soft)','préstamo pendiente de devolver')}
+    ${caja(Math.abs(fin), fin>=0?'📌 Nos debe al final':'📌 Tiene de más','var(--warn-soft)', fin>=0?'préstamo menos lo que tiene en caja':'tiene en caja más que el préstamo')}
   </div>`;
 }
 
