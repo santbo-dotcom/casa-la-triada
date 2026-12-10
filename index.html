@@ -142,6 +142,8 @@
     section.active{animation:fade .18s ease;}
     @keyframes fade{from{opacity:.4; transform:translateY(3px);} to{opacity:1; transform:none;}}
   }
+  textarea.pegar{width:100%; min-height:130px; padding:10px 12px; border:1px solid var(--line); border-radius:11px; font-family:ui-monospace,Menlo,monospace; font-size:12px; background:var(--field); color:var(--ink);}
+  body.modo-soldador #nav button:not([data-tab="soldador"]), body.modo-soldador .saldo-chip, body.modo-soldador #btnExcel{display:none !important;}
   @media(max-width:640px){ .card .val{font-size:16.5px;} table{font-size:13px;} }
 </style>
 </head>
@@ -159,7 +161,8 @@
     <button data-tab="socios">Socios</button>
     <button data-tab="presupuesto">Presupuesto</button>
     <button data-tab="cronograma">Cronograma</button>
-    <button data-tab="fotos">Fotos</button>
+    <button data-tab="apu">APU</button>
+    <button data-tab="soldador">Soldador</button>
   </nav>
 </header>
 <main>
@@ -252,22 +255,63 @@
   </table></div>
 </section>
 
-<section id="fotos">
-  <div class="cards" id="fotoCards"></div>
+
+<section id="apu">
+  <div class="cards" id="apuCards"></div>
   <div class="toolbar">
-    <button class="btn" onclick="abrirSubirFotos()">📷 Subir fotos</button>
-    <select id="fotoFiltroEtapa" onchange="renderFotos()"><option value="">Todas las etapas</option></select>
+    <button class="btn" onclick="abrirPegarAPU()">📋 Pegar desde Excel</button>
+    <button class="btn sec" onclick="abrirAPU()">＋ Nuevo APU</button>
+    <input type="search" id="apuBuscar" placeholder="Buscar código o descripción…" oninput="renderAPU()">
   </div>
-  <!-- Sin "capture": así iOS/Android ofrecen el menú completo (Fototeca, Tomar foto, Explorar) -->
-  <input type="file" id="fotoInput" accept="image/*" multiple style="display:none" onchange="archivosSeleccionados(this.files)">
-  <div id="fotoSubiendo" class="alert warn" style="display:none"></div>
-  <div class="panel"><div id="fotoGrid" class="fotogrid"></div></div>
+  <div id="apuAviso"></div>
+  <div class="panel"><table>
+    <thead><tr><th>Código</th><th>Descripción</th><th>Unidad</th><th class="num">Insumos</th><th class="num">Valor unitario</th></tr></thead>
+    <tbody id="apuBody"></tbody>
+  </table></div>
+</section>
+
+<section id="soldador">
+  <div id="solAvance"></div>
+  <div class="cards" id="solCards"></div>
+  <div id="solCuadre"></div>
+  <div class="toolbar">
+    <button class="btn solo-admin" onclick="abrirSolMov()">＋ Nuevo movimiento</button>
+    <select id="solContrato" onchange="renderSoldador()">
+      <option value="">Ambos contratos</option>
+      <option value="estructura">Contrato de la estructura</option>
+      <option value="inicial">Contrato inicial (gastos previos)</option>
+    </select>
+    <select id="solFiltro" onchange="renderSoldador()">
+      <option value="">Todos los movimientos</option>
+      <option value="cargo">Cargos del contrato</option>
+      <option value="adelanto">Adelantos</option>
+      <option value="prestamo">Préstamos</option>
+      <option value="devolucion">Devoluciones</option>
+    </select>
+  </div>
+  <div class="panel"><table>
+    <thead><tr><th>Fecha</th><th>Contrato</th><th>Tipo</th><th>Concepto</th><th class="num">Valor</th><th>Nota</th><th></th></tr></thead>
+    <tbody id="solBody"></tbody>
+  </table></div>
+
+  <div class="socpanel" style="margin-top:14px;border-left-color:var(--warn)">
+    <h3>🧾 Recibos hechos a mano</h3>
+    <p class="muted">Toma una foto del recibo o súbela de la galería. Queda guardada con la fecha.</p>
+    <div class="toolbar" style="margin-top:8px">
+      <button class="btn" onclick="solSubirRecibo(true)">📸 Tomar foto</button>
+      <button class="btn sec" onclick="solSubirRecibo(false)">🖼 Elegir de la galería</button>
+    </div>
+    <input type="file" id="solFotoCam" accept="image/*" capture="environment" style="display:none" onchange="solReciboElegido(this)">
+    <input type="file" id="solFotoGal" accept="image/*" style="display:none" onchange="solReciboElegido(this)">
+    <div id="solSubiendo" class="alert warn" style="display:none"></div>
+    <div id="solRecibos" class="fotogrid" style="margin-top:8px"></div>
+  </div>
 </section>
 
 </main>
 
 <div class="bottombar">
-  <button class="btn" onclick="exportarExcel()">📥 Excel</button>
+  <button class="btn" id="btnExcel" onclick="exportarExcel()">📥 Excel</button>
   <button class="btn sec" onclick="refrescar(true)">🔄 Actualizar</button>
   <button class="btn sec" onclick="cambiarClave()">🔑 Cambiar clave</button>
   <span class="rolchip" id="rolBadge"></span>
@@ -348,20 +392,7 @@
   <div class="dlg-actions"><button class="btn">Cerrar</button></div>
 </form></dialog>
 
-<dialog id="dlgFotoDatos"><form method="dialog" onsubmit="confirmarSubidaFotos(event)">
-  <h3 id="fdTitle">📷 Subir fotos</h3>
-  <div class="field"><label>Etapa de la obra (opcional)</label><select id="fdEtapa"><option value="">— Sin etapa —</option></select></div>
-  <div class="field"><label>Nota (opcional)</label><input id="fdNota" placeholder="Ej: fundida de placa piso 1"></div>
-  <p class="muted" style="margin-bottom:10px">Se aplicará a todas las fotos seleccionadas.</p>
-  <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgFotoDatos.close()">Cancelar</button><button class="btn">Subir</button></div>
-</form></dialog>
 
-<dialog id="dlgFotoVer"><form method="dialog">
-  <h3 id="fvTitle">Foto</h3>
-  <img id="fvImg" style="width:100%;border-radius:12px;margin-bottom:10px;display:block" alt="Foto de la obra">
-  <p class="muted" id="fvMeta" style="margin-bottom:14px"></p>
-  <div class="dlg-actions" id="fvAcciones"><button class="btn sec" id="fvBtnBorrar">🗑 Eliminar</button><button class="btn">Cerrar</button></div>
-</form></dialog>
 
 <dialog id="dlgLlamado"><form method="dialog" onsubmit="guardarLlamado(event)">
   <h3>🔔 Solicitar nuevo aporte</h3>
@@ -391,6 +422,115 @@
   </div>
   <div class="field"><label>Notas</label><textarea id="etaNotas"></textarea></div>
   <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgEtapa.close()">Cancelar</button><button class="btn">Guardar</button></div>
+</form></dialog>
+
+<dialog id="dlgSolMov"><form method="dialog" onsubmit="guardarSolMov(event)">
+  <h3 id="solMovTitle">Movimiento del soldador</h3>
+  <input type="hidden" id="solId">
+  <div class="row2">
+    <div class="field"><label>Fecha</label><input type="date" id="solFecha" required></div>
+    <div class="field"><label>Contrato</label>
+      <select id="solContratoMov">
+        <option value="estructura">Estructura metálica (contrato actual)</option>
+        <option value="inicial">Contrato inicial (gastos previos)</option>
+      </select></div>
+    <div class="field"><label>Tipo</label>
+      <select id="solTipo" onchange="solTipoCambio()">
+        <option value="adelanto">Adelanto (al contrato)</option>
+        <option value="prestamo">Préstamo (él lo devuelve)</option>
+        <option value="devolucion">Devolución de préstamo</option>
+        <option value="cargo">Cargo al contrato</option>
+      </select></div>
+  </div>
+  <p class="muted" id="solTipoAyuda" style="margin-bottom:10px"></p>
+  <div class="field"><label>Concepto</label><input id="solConcepto" required placeholder="Ej: Adelanto semana 1"></div>
+  <div class="row2" id="solKgWrap" style="display:none">
+    <div class="field"><label>Kilos (opcional)</label><input id="solKg" inputmode="decimal" oninput="solCalcKg()" placeholder="12300"></div>
+    <div class="field"><label>Valor por kilo (opcional)</label><input id="solPorKg" inputmode="numeric" oninput="fmtMiles(this); solCalcKg()" placeholder="4.500"></div>
+  </div>
+  <div class="field"><label>Valor (COP)</label><input type="text" id="solValor" inputmode="numeric" oninput="fmtMiles(this)" required></div>
+  <div class="field"><label>Nota (opcional)</label><input id="solNota"></div>
+  <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgSolMov.close()">Cancelar</button><button class="btn">Guardar</button></div>
+</form></dialog>
+
+<dialog id="dlgAPU"><form method="dialog" onsubmit="guardarAPU(event)">
+  <h3 id="apuFormTitle">Nuevo APU</h3>
+  <input type="hidden" id="apuId">
+  <div class="row2">
+    <div class="field"><label>Código</label><input id="apuCodigo" required placeholder="Ej: C03"></div>
+    <div class="field"><label>Unidad</label><input id="apuUnidad" required placeholder="m², ml, m³, und…"></div>
+  </div>
+  <div class="field"><label>Descripción</label><input id="apuDesc" required placeholder="Ej: Pilote preexcavado Ø0,40 m"></div>
+  <div class="field"><label>Herramienta menor (% de la mano de obra)</label><input id="apuHerr" inputmode="decimal" value="5"></div>
+  <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgAPU.close()">Cancelar</button><button class="btn">Guardar</button></div>
+</form></dialog>
+
+<dialog id="dlgAPUDetalle"><form method="dialog">
+  <h3 id="apuDetTitle">APU</h3>
+  <div id="apuDetResumen"></div>
+  <div id="apuDetBody"></div>
+  <div class="dlg-actions" style="justify-content:space-between;flex-wrap:wrap">
+    <span>
+      <button type="button" class="btn sec sm" onclick="abrirAPULinea()">＋ Insumo</button>
+      <button type="button" class="btn sec sm" onclick="abrirAPU(apuActual)">✏️ Encabezado</button>
+      <button type="button" class="btn sec sm" id="apuBtnBorrar" onclick="borrarAPU(apuActual)">🗑 Eliminar APU</button>
+    </span>
+    <button class="btn">Cerrar</button>
+  </div>
+</form></dialog>
+
+<dialog id="dlgAPULinea"><form method="dialog" onsubmit="guardarAPULinea(event)">
+  <h3 id="apuLinTitle">Insumo</h3>
+  <input type="hidden" id="apuLinId">
+  <div class="row2">
+    <div class="field"><label>Tipo</label>
+      <select id="apuLinTipo">
+        <option>Material</option><option>Mano de obra</option><option>Equipo</option><option>Transporte</option><option>Otro</option>
+      </select></div>
+    <div class="field"><label>Código (opcional)</label><input id="apuLinCodigo" placeholder="Ej: CEM"></div>
+  </div>
+  <div class="field"><label>Descripción</label><input id="apuLinDesc" required placeholder="Ej: Cemento gris 50 kg"></div>
+  <div class="row2">
+    <div class="field"><label>Unidad</label><input id="apuLinUnidad" required placeholder="bulto, m³, jornal…"></div>
+    <div class="field"><label>Cantidad</label><input id="apuLinCant" required inputmode="decimal" placeholder="0,02"></div>
+  </div>
+  <div class="field"><label>Precio unitario (COP)</label><input id="apuLinPrecio" required inputmode="numeric" oninput="fmtMiles(this)"></div>
+  <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgAPULinea.close()">Cancelar</button><button class="btn">Guardar</button></div>
+</form></dialog>
+
+<dialog id="dlgPegarAPU"><form method="dialog" onsubmit="return false">
+  <h3>📋 Pegar APU desde Excel</h3>
+  <p class="muted" style="margin-bottom:8px">En Excel selecciona las celdas del APU (con su encabezado: código, descripción, "Unidad:", y la tabla de insumos), cópialas (Cmd/Ctrl + C) y pégalas aquí. Puedes pegar varios APU de una vez, incluso toda la hoja.</p>
+  <textarea id="pgTexto" class="pegar" placeholder="Pega aquí las celdas copiadas de Excel…" oninput="pgCambio()"></textarea>
+  <details style="margin:8px 0">
+    <summary class="muted" style="cursor:pointer">Si lo que pegas es solo la tabla de insumos (sin el encabezado del APU)</summary>
+    <div class="row2" style="margin-top:8px">
+      <div class="field"><label>Código del APU</label><input id="pgCodigo" placeholder="Ej: C03"></div>
+      <div class="field"><label>Unidad</label><input id="pgUnidad" placeholder="m², ml…"></div>
+    </div>
+    <div class="field"><label>Descripción del APU</label><input id="pgDesc" placeholder="Ej: Pilote preexcavado Ø0,40 m"></div>
+  </details>
+  <div id="pgVista"></div>
+  <label id="pgReemplazarWrap" class="muted" style="display:none;margin-top:8px"><input type="checkbox" id="pgReemplazar"> Reemplazar los APU que ya existen con el mismo código (solo administrador)</label>
+  <div class="dlg-actions">
+    <button type="button" class="btn sec" onclick="dlgPegarAPU.close()">Cancelar</button>
+    <button type="button" class="btn sec" onclick="analizarPegado()">🔍 Revisar</button>
+    <button type="button" class="btn" id="pgImportar" onclick="importarPegado()" disabled>Importar</button>
+  </div>
+</form></dialog>
+
+<dialog id="dlgReciboDatos"><form method="dialog" onsubmit="solConfirmarRecibo(event)">
+  <h3>🧾 Subir recibo</h3>
+  <div class="field"><label>Concepto</label><input id="rcConcepto" required placeholder="Ej: Recibí adelanto semana 2"></div>
+  <div class="field"><label>Valor del recibo (opcional)</label><input id="rcValor" inputmode="numeric" oninput="fmtMiles(this)"></div>
+  <div class="dlg-actions"><button type="button" class="btn sec" onclick="dlgReciboDatos.close()">Cancelar</button><button class="btn">Subir</button></div>
+</form></dialog>
+
+<dialog id="dlgReciboVer"><form method="dialog">
+  <h3 id="rvTitle">Recibo</h3>
+  <img id="rvImg" style="width:100%;border-radius:12px;margin-bottom:10px;display:block" alt="Recibo">
+  <p class="muted" id="rvMeta" style="margin-bottom:14px"></p>
+  <div class="dlg-actions"><button class="btn sec solo-admin" id="rvBtnBorrar">🗑 Eliminar</button><button class="btn">Cerrar</button></div>
 </form></dialog>
 
 <script>
@@ -426,12 +566,13 @@ const fmt = new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maxim
 const $ = id => document.getElementById(id);
 const CATS_INGRESO = ['Aporte Social','Venta Inmueble','Otros Ingresos'];
 
-let state = { movimientos:[], materiales:[], movInventario:[], socios:[], capitulos:[], etapas:[], ventas:[], llamados:[], fotos:[] };
+let state = { movimientos:[], materiales:[], movInventario:[], socios:[], capitulos:[], etapas:[], ventas:[], llamados:[], fotos:[], soldador:[], soldCfg:{avance:0}, recibos:[], apus:[] };
 let ocupado = false;
 let miRol = 'ninguno';
 const esAdmin = () => miRol==='admin';
+const esSoldador = () => miRol==='soldador';
 const puedeInv = () => miRol==='admin' || miRol==='inventario';
-const NOMBRE_ROL = {admin:'Administrador', inventario:'Inventario', lectura:'Solo lectura', ninguno:'Sin acceso'};
+const NOMBRE_ROL = {admin:'Administrador', inventario:'Inventario', lectura:'Solo lectura', soldador:'Soldador', ninguno:'Sin acceso'};
 
 // ================== CAPA DE DATOS (Supabase REST) ==================
 async function api(method, path, body){
@@ -453,12 +594,26 @@ async function obtenerRol(){
       headers:{ 'apikey':cfg.key, 'Authorization':'Bearer '+cfg.key, 'Content-Type':'application/json', 'X-Clave':cfg.clave },
       body:'{}' });
     if(!r.ok) return 'ninguno';
-    return (await r.json()) || 'ninguno';
+    const rol = (await r.json()) || 'ninguno';
+    if(rol!=='ninguno') return rol;
+    // La clave del soldador no es un rol del proyecto: se consulta aparte
+    try{
+      const r2 = await fetch(cfg.url.replace(/\/+$/,'')+'/rest/v1/rpc/triada_es_soldador', {
+        method:'POST', headers:{ 'apikey':cfg.key, 'Authorization':'Bearer '+cfg.key, 'Content-Type':'application/json', 'X-Clave':cfg.clave }, body:'{}' });
+      if(r2.ok && (await r2.json())===true) return 'soldador';
+    }catch(e){}
+    return 'ninguno';
   }catch(e){ return 'ninguno'; }
 }
 
 async function cargarTodo(){
   miRol = await obtenerRol();
+  document.body.classList.toggle('modo-soldador', esSoldador());
+  if(esSoldador()){
+    state = { movimientos:[], materiales:[], movInventario:[], socios:[], capitulos:[], etapas:[], ventas:[], llamados:[], fotos:[], soldador:[], soldCfg:{avance:0}, recibos:[], apus:[] };
+    await cargarSoldador();
+    return;
+  }
   const [mov, mat, inv, soc, cap, eta, ven, lla] = await Promise.all([
     api('GET','movimientos?select=*&order=fecha,creado'),
     api('GET','materiales?select=*&order=orden'),
@@ -478,11 +633,27 @@ async function cargarTodo(){
     etapas: eta.map(e=>({...e, inicio:e.inicio||'', fin:e.fin||'', resp:e.resp||'', avance:+e.avance||0, notas:e.notas||''})),
     ventas: ven.map(v=>({...v, valor:+v.valor})),
     llamados: (lla||[]).map(l=>({...l, valor:+l.valor, activo:l.activo!==false})),
-    fotos: [],
+    fotos: [], soldador:[], soldCfg:{avance:0}, recibos:[], apus:[],
   };
-  // La tabla de fotos es opcional (requiere el SQL de fotos-obra.sql). Si no existe aún, la app sigue funcionando igual.
-  try{ state.fotos = await api('GET','fotos_obra?select=*&order=fecha.desc,creado.desc'); SETUP_FOTOS_LISTO = true; }
-  catch(e){ state.fotos = []; SETUP_FOTOS_LISTO = false; }
+  await cargarSoldador();
+  try{
+    const ap = await api('GET','apus?select=*,apu_lineas(*)&order=orden');
+    state.apus = ap.map(a=>({...a, herramienta_pct:+a.herramienta_pct,
+      lineas:(a.apu_lineas||[]).map(l=>({...l, cantidad:+l.cantidad, precio:+l.precio})).sort((x,y)=>x.orden-y.orden)}));
+    SETUP_APU_LISTO = true;
+  }catch(e){ state.apus = []; SETUP_APU_LISTO = false; }
+}
+async function cargarSoldador(){
+  try{
+    const [mv, cf, rc] = await Promise.all([
+      api('GET','soldador_mov?select=*&order=fecha,creado'),
+      api('GET','soldador_cfg?select=*&id=eq.1'),
+      api('GET','soldador_recibos?select=*&order=fecha.desc,creado.desc') ]);
+    state.soldador = mv.map(m=>({...m, valor:+m.valor}));
+    state.soldCfg = cf[0]? {avance:+cf[0].avance, actualizado:cf[0].actualizado} : {avance:0};
+    state.recibos = rc.map(r=>({...r, valor:+r.valor||0}));
+    SETUP_SOLDADOR_LISTO = true;
+  }catch(e){ state.soldador=[]; state.recibos=[]; state.soldCfg={avance:0}; SETUP_SOLDADOR_LISTO = false; }
 }
 // ----- Llamados de aportes (capital calls) -----
 function llamadoActivo(){ return state.llamados.find(l=>l.activo); }
@@ -506,7 +677,7 @@ async function refrescar(manual){
   try{
     await cargarTodo();
     ultimaSync = new Date(); pintarSync(false); render();
-    if(!state.socios.length && manual) alert('Conectó pero no hay datos. Verifica que la clave de obra sea correcta y que el script SQL se haya ejecutado.');
+    if(!state.socios.length && !esSoldador() && manual) alert('Conectó pero no hay datos. Verifica que la clave de obra sea correcta y que el script SQL se haya ejecutado.');
   }catch(e){ pintarSync(true); if(manual) alert('No se pudo conectar: '+e.message); }
 }
 
@@ -549,8 +720,15 @@ function aplicarPermisos(){
 }
 
 function render(){
+  if(esSoldador()){
+    document.querySelectorAll('main section').forEach(x=>x.classList.toggle('active', x.id==='soldador'));
+    document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active', x.dataset.tab==='soldador'));
+    renderSoldador(); aplicarPermisos();
+    return;
+  }
   $('hdrSaldo').textContent = money(saldo());
-  renderResumen(); renderCaja(); renderInventario(); renderSocios(); renderPresupuesto(); renderCronograma(); renderFotos();
+  renderAPU(); renderSoldador(); refrescarAPUDetalle();
+  renderResumen(); renderCaja(); renderInventario(); renderSocios(); renderPresupuesto(); renderCronograma();
   aplicarPermisos();
 }
 
@@ -842,50 +1020,9 @@ function renderCronograma(){
 }
 
 function urlFoto(path){ return cfg.url.replace(/\/+$/,'')+'/storage/v1/object/public/fotos-obra/'+path; }
-function renderFotos(){
-  const cont = $('fotoGrid'); if(!cont) return;
-  const sel = $('fotoFiltroEtapa'); const cur = sel.value;
-  sel.innerHTML = '<option value="">Todas las etapas</option>' + state.etapas.map(e=>`<option value="${e.id}" ${e.id===cur?'selected':''}>${esc(e.nombre)}</option>`).join('');
-
-  const tablaLista = document.querySelector('#dlgFotoDatos') && $('fdEtapa');
-  if(tablaLista) $('fdEtapa').innerHTML = '<option value="">— Sin etapa —</option>' + state.etapas.map(e=>`<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
-
-  $('fotoCards').innerHTML = `
-    <div class="card"><div class="lbl">Fotos totales</div><div class="val">${state.fotos.length}</div></div>
-    <div class="card"><div class="lbl">Etapas con fotos</div><div class="val">${new Set(state.fotos.filter(f=>f.etapa_id).map(f=>f.etapa_id)).size}</div></div>`;
-
-  if(!SETUP_FOTOS_LISTO){
-    cont.innerHTML = '<p class="muted" style="padding:12px 4px">📷 Esta función necesita un paso de configuración único. Pide a Santiago que corra <b>fotos-obra.sql</b> en Supabase.</p>';
-    return;
-  }
-  const fc = sel.value;
-  const lista = state.fotos.filter(f=> !fc || f.etapa_id===fc);
-  cont.innerHTML = lista.map(f=>{
-    const et = state.etapas.find(e=>e.id===f.etapa_id);
-    return `<div class="fitem" onclick="verFotoGrande('${f.id}')">
-      <img src="${urlFoto(f.storage_path)}" loading="lazy" alt="${esc(f.nota||'Foto de la obra')}">
-      <div class="fetiqueta">${et? esc(et.nombre) : fechaCorta(f.fecha)}</div>
-    </div>`;
-  }).join('') || '<p class="muted" style="padding:12px 4px">Aún no hay fotos. Toca "📷 Subir fotos" para agregar las primeras.</p>';
-}
 
 // ----- Fotos de la obra -----
-let SETUP_FOTOS_LISTO = true; // se pone en false automáticamente si falta el SQL
-let fotosPendientes = [];
 
-function abrirSubirFotos(){
-  if(!SETUP_FOTOS_LISTO){ alert('Falta un paso de configuración único en Supabase (fotos-obra.sql). Avísale a Santiago.'); return; }
-  $('fotoInput').click();
-}
-function archivosSeleccionados(files){
-  if(!files || !files.length) return;
-  fotosPendientes = [...files];
-  // Limpiar el input permite volver a elegir la MISMA foto después
-  $('fotoInput').value = '';
-  $('fdTitle').textContent = `📷 Subir ${fotosPendientes.length} foto${fotosPendientes.length===1?'':'s'}`;
-  $('fdNota').value='';
-  dlgFotoDatos.showModal();
-}
 function comprimirImagen(file, maxDim=1600, calidad=0.75){
   return new Promise((resolve)=>{
     const img = new Image();
@@ -909,53 +1046,509 @@ async function subirArchivoStorage(path, blob){
   });
   if(!r.ok) throw new Error('No se pudo subir la foto ('+r.status+')');
 }
-async function confirmarSubidaFotos(ev){
+
+// ================== Soldador: cuadre de cuentas ==================
+let SETUP_SOLDADOR_LISTO = true; // se pone en false si falta correr apu-soldador.sql
+const TIPOS_SOL = {
+  adelanto:  {n:'Adelanto',          cls:'warn',   ayuda:'Plata que le entregamos como pago anticipado del contrato. Se descuenta de lo que se le debe.'},
+  prestamo:  {n:'Préstamo',          cls:'rojo',   ayuda:'Plata que le prestamos aparte. No es del contrato: él la debe devolver.'},
+  devolucion:{n:'Devolución',        cls:'aporte', ayuda:'Plata del préstamo que ya nos devolvió, o que se le descontó de un pago.'},
+  cargo:     {n:'Cargo al contrato', cls:'',       ayuda:'Lo que vale su trabajo: mano de obra, instalación por kilo u otros adicionales acordados.'}
+};
+const NOM_CONTRATO = {estructura:'Estructura', inicial:'Inicial'};
+function calcSoldador(ct){
+  const s = t => state.soldador.filter(x=>x.tipo===t && (!ct || (x.contrato||'estructura')===ct)).reduce((a,x)=>a+x.valor,0);
+  const cargos=s('cargo'), adelantos=s('adelanto'), prestamos=s('prestamo'), devol=s('devolucion');
+  const falta = cargos-adelantos, prestPend = prestamos-devol;
+  return { cargos, adelantos, prestamos, devol, falta, prestPend, neto: falta-prestPend };
+}
+function renderSoldador(){
+  const cont = $('solBody'); if(!cont) return;
+  if(!SETUP_SOLDADOR_LISTO){
+    $('solCards').innerHTML = ''; cont.innerHTML = '';
+    $('solCuadre').innerHTML = '<div class="alert warn">🧾 Esta pestaña necesita un paso único de configuración: correr <b>apu-soldador.sql</b> en Supabase (SQL Editor). Avísale al administrador.</div>';
+    return;
+  }
+  const ct = $('solContrato').value;
+  const c = calcSoldador(ct);
+  const neto = c.neto;
+  renderSolAvance(calcSoldador('estructura'));
+  renderSolRecibos();
+  const cuadreCls = neto>0? 'warn' : neto<0? 'bad' : 'good';
+  const cuadreLbl = neto>0? 'Pagarle al soldador' : neto<0? 'El soldador nos debe' : 'Cuentas saldadas';
+  $('solCards').innerHTML = `
+    <div class="card"><div class="lbl">Valor del contrato${ct? ' ('+NOM_CONTRATO[ct].toLowerCase()+')':''}</div><div class="val">${money(c.cargos)}</div><div class="sub">mano de obra, instalación y adicionales</div></div>
+    <div class="card warn"><div class="lbl">Adelantos entregados</div><div class="val">${money(c.adelantos)}</div><div class="sub">${c.cargos? Math.round(c.adelantos/c.cargos*100):0}% del contrato</div></div>
+    <div class="card ${c.falta<0?'bad':''}"><div class="lbl">Falta por pagar del contrato</div><div class="val">${money(c.falta)}</div>${c.falta<0?'<div class="sub">se le ha pagado de más</div>':''}</div>
+    <div class="card ${c.prestPend>0?'bad':'good'}"><div class="lbl">Préstamo pendiente</div><div class="val">${money(c.prestPend)}</div><div class="sub">prestado ${money(c.prestamos)} · devuelto ${money(c.devol)}</div></div>
+    <div class="card ${cuadreCls}"><div class="lbl">Cuadre final</div><div class="val">${money(Math.abs(neto))}</div><div class="sub">${cuadreLbl}</div></div>`;
+
+  const fila = (txt, val, fuerte) => `<tr><td${fuerte?' style="font-weight:800"':''}>${txt}</td><td class="num"${fuerte?' style="font-weight:800"':''}>${val}</td></tr>`;
+  $('solCuadre').innerHTML = `<div class="socpanel" style="border-left-color:var(--info)">
+    <h3>🧾 Cuadre de cuentas${ct? ' — contrato '+NOM_CONTRATO[ct].toLowerCase() : ' — ambos contratos'}</h3>
+    <div style="overflow-x:auto"><table style="min-width:0">
+      <tbody>
+        ${fila('Valor del contrato (cargos)', money(c.cargos))}
+        ${fila('− Adelantos entregados', money(c.adelantos))}
+        ${fila('= Falta por pagar del contrato', money(c.falta), true)}
+        ${fila('Préstamos entregados', money(c.prestamos))}
+        ${fila('− Devoluciones', money(c.devol))}
+        ${fila('= Préstamo pendiente (él lo debe)', money(c.prestPend), true)}
+        ${fila(neto>=0? 'Si se descuenta el préstamo, se le pagan' : 'Si se descuenta el préstamo, el soldador nos debe', money(Math.abs(neto)), true)}
+      </tbody></table></div>
+    ${esSoldador()? '' : `<p class="muted" style="margin-top:8px">El adelanto cuenta como pago del contrato; el préstamo es aparte y se debe devolver. Solo se descuenta del pago final si así lo acuerdan. Esta pestaña lleva las cuentas con el soldador: la plata que sale de caja se registra aparte en <b>Ingresos y Egresos</b>.</p>`}
+  </div>`;
+
+  const f = $('solFiltro').value;
+  const lista = state.soldador.filter(m=>(!f||m.tipo===f) && (!ct || (m.contrato||'estructura')===ct));
+  cont.innerHTML = lista.map(m=>{
+    const t = TIPOS_SOL[m.tipo] || {n:m.tipo, cls:''};
+    return `<tr>
+      <td style="white-space:nowrap">${fechaCorta(m.fecha)}</td>
+      <td><span class="tag ${(m.contrato||'estructura')==='inicial'?'rojo':''}">${NOM_CONTRATO[m.contrato||'estructura']}</span></td>
+      <td><span class="tag ${t.cls}">${t.n}</span></td>
+      <td>${esc(m.concepto)}</td>
+      <td class="num">${money(m.valor)}</td>
+      <td class="muted">${esc(m.nota||'')}</td>
+      <td style="white-space:nowrap">${esAdmin()? `<button class="btn ghost" onclick="abrirSolMov('${m.id}')" aria-label="Editar">✏️</button><button class="btn ghost" onclick="borrarSolMov('${m.id}')" aria-label="Eliminar">🗑</button>`:''}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Aún no hay movimientos. Registra el primer adelanto, préstamo o cargo del contrato.</td></tr>';
+}
+function solTipoCambio(){
+  const t = $('solTipo').value;
+  $('solTipoAyuda').textContent = TIPOS_SOL[t].ayuda;
+  $('solKgWrap').style.display = t==='cargo' ? '' : 'none';
+}
+function solCalcKg(){
+  const kg = parseNumero($('solKg').value, true), pk = desagrupar($('solPorKg').value);
+  if(isFinite(kg) && kg>0 && pk>0){
+    $('solValor').value = agrupar(Math.round(kg*pk));
+    if(!$('solConcepto').value.trim()) $('solConcepto').value = `Instalación: ${fmtCant(kg)} kg × ${money(pk)}`;
+  }
+}
+function abrirSolMov(id){
+  const m = id? state.soldador.find(x=>x.id===id) : null;
+  $('solMovTitle').textContent = m? 'Editar movimiento' : 'Nuevo movimiento del soldador';
+  $('solId').value = m? m.id : '';
+  $('solFecha').value = m? m.fecha : new Date().toISOString().slice(0,10);
+  $('solTipo').value = m? m.tipo : 'adelanto';
+  $('solContratoMov').value = m? (m.contrato||'estructura') : ($('solContrato').value||'estructura');
+  $('solConcepto').value = m? m.concepto : '';
+  $('solValor').value = m? agrupar(m.valor) : '';
+  $('solNota').value = m? (m.nota||'') : '';
+  $('solKg').value = ''; $('solPorKg').value = '';
+  solTipoCambio();
+  dlgSolMov.showModal();
+}
+async function guardarSolMov(ev){
   ev.preventDefault();
-  const etapaId = $('fdEtapa').value || null;
-  const nota = $('fdNota').value.trim();
-  const archivos = fotosPendientes; fotosPendientes = [];
-  dlgFotoDatos.close();
-  if(!archivos.length) return;
-  const barra = $('fotoSubiendo'); barra.style.display=''; ocupado = true;
-  try{
-    for(let i=0;i<archivos.length;i++){
-      barra.textContent = `📤 Subiendo foto ${i+1} de ${archivos.length}…`;
-      const blob = await comprimirImagen(archivos[i]);
-      const idFoto = Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-      // Si la compresión funcionó queda .jpg; si el navegador no pudo (raro), respeta el original
-      const ext = (blob.type==='image/jpeg' || !blob.type) ? 'jpg' : blob.type.split('/')[1].replace('jpeg','jpg');
-      const path = new Date().toISOString().slice(0,10)+'/'+idFoto+'.'+ext;
-      await subirArchivoStorage(path, blob);
-      await api('POST','fotos_obra', { storage_path:path, etapa_id:etapaId, fecha:new Date().toISOString().slice(0,10), nota, subido_por:NOMBRE_ROL[miRol]||'' });
+  const id = $('solId').value;
+  const o = { fecha:$('solFecha').value, contrato:$('solContratoMov').value, tipo:$('solTipo').value, concepto:$('solConcepto').value.trim(),
+    valor:desagrupar($('solValor').value), nota:$('solNota').value.trim() };
+  if(!(o.valor>0)){ alert('Escribe un valor mayor que cero.'); return; }
+  const ok = await escribir(async ()=>{
+    if(id) await api('PATCH','soldador_mov?id=eq.'+id, o);
+    else await api('POST','soldador_mov', o);
+  });
+  if(ok) dlgSolMov.close();
+}
+function borrarSolMov(id){ if(confirm('¿Eliminar este movimiento de las cuentas del soldador?')) escribir(()=>api('DELETE','soldador_mov?id=eq.'+id)); }
+
+// ================== APU (análisis de precios unitarios) ==================
+let SETUP_APU_LISTO = true; // se pone en false si falta correr apu-soldador.sql
+let apuActual = null;
+const TIPOS_APU = ['Material','Mano de obra','Equipo','Transporte','Otro'];
+const fmtCant = n => Number(n).toLocaleString('es-CO',{maximumFractionDigits:4});
+function uuid(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6]=(b[6]&0x0f)|0x40; b[8]=(b[8]&0x3f)|0x80;
+  const h=[...b].map(x=>x.toString(16).padStart(2,'0')); return `${h.slice(0,4).join('')}-${h.slice(4,6).join('')}-${h.slice(6,8).join('')}-${h.slice(8,10).join('')}-${h.slice(10).join('')}`;
+}
+function apuCalc(a){
+  const parcial = l => (l.cantidad||0)*(l.precio||0);
+  const sumaTipo = t => a.lineas.filter(l=>l.tipo===t).reduce((s,l)=>s+parcial(l),0);
+  const directo = a.lineas.reduce((s,l)=>s+parcial(l),0);
+  const mo = sumaTipo('Mano de obra');
+  const herr = mo*(a.herramienta_pct||0)/100;
+  return { directo, mo, herr, total: directo+herr, mat: sumaTipo('Material'), eq: sumaTipo('Equipo'), tr: sumaTipo('Transporte'), otro: sumaTipo('Otro'), parcial };
+}
+function renderAPU(){
+  const cont = $('apuBody'); if(!cont) return;
+  if(!SETUP_APU_LISTO){
+    $('apuCards').innerHTML = ''; cont.innerHTML = '';
+    $('apuAviso').innerHTML = '<div class="alert warn">📐 Esta pestaña necesita un paso único de configuración: correr <b>apu-soldador.sql</b> en Supabase (SQL Editor). Avísale al administrador.</div>';
+    return;
+  }
+  $('apuAviso').innerHTML = '';
+  const nIns = state.apus.reduce((a,x)=>a+x.lineas.length,0);
+  $('apuCards').innerHTML = `
+    <div class="card"><div class="lbl">APU registrados</div><div class="val">${state.apus.length}</div></div>
+    <div class="card"><div class="lbl">Insumos en total</div><div class="val">${nIns}</div></div>`;
+  const q = ($('apuBuscar').value||'').toLowerCase();
+  const lista = state.apus.filter(a=>!q || (a.codigo+' '+a.descripcion).toLowerCase().includes(q));
+  cont.innerHTML = lista.map(a=>{
+    const c = apuCalc(a);
+    return `<tr class="clic" onclick="verAPU('${a.id}')" title="Toca para ver el detalle">
+      <td style="white-space:nowrap"><b>${esc(a.codigo)}</b></td>
+      <td>${esc(a.descripcion)}</td>
+      <td>${esc(a.unidad)}</td>
+      <td class="num">${a.lineas.length}</td>
+      <td class="num"><b>${money(c.total)}</b></td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="5" class="muted">${state.apus.length? 'Ningún APU coincide con la búsqueda.' : 'Aún no hay APU. Toca "📋 Pegar desde Excel" o "＋ Nuevo APU".'}</td></tr>`;
+}
+function verAPU(id){ apuActual = id; pintarAPUDetalle(); dlgAPUDetalle.showModal(); }
+function refrescarAPUDetalle(){ if(apuActual && $('dlgAPUDetalle').open) pintarAPUDetalle(); }
+function pintarAPUDetalle(){
+  const a = state.apus.find(x=>x.id===apuActual);
+  if(!a){ if($('dlgAPUDetalle').open) dlgAPUDetalle.close(); return; }
+  const c = apuCalc(a);
+  $('apuDetTitle').textContent = `${a.codigo} · ${a.descripcion}`;
+  $('apuBtnBorrar').style.display = esAdmin()? '' : 'none';
+  $('apuDetResumen').innerHTML = `<p class="muted" style="margin-bottom:8px">Unidad: <b>${esc(a.unidad||'—')}</b> · Herramienta menor: <b>${a.herramienta_pct}%</b> de la mano de obra</p>
+    <div class="detcards">
+      <div><div class="l">Mano de obra</div><div class="v">${money(c.mo)}</div></div>
+      <div><div class="l">Materiales y otros</div><div class="v">${money(c.directo-c.mo)}</div></div>
+      <div><div class="l">Valor unitario / ${esc(a.unidad||'und')}</div><div class="v" style="color:var(--brand)">${money(c.total)}</div></div>
+    </div>`;
+  const tagCls = {'Mano de obra':'aporte','Material':'','Equipo':'warn','Transporte':'warn','Otro':''};
+  const filas = a.lineas.map(l=>`<tr>
+      <td><span class="tag ${tagCls[l.tipo]||''}">${esc(l.tipo)}</span></td>
+      <td>${esc(l.codigo||'')}</td>
+      <td>${esc(l.descripcion)}</td>
+      <td>${esc(l.unidad||'')}</td>
+      <td class="num">${fmtCant(l.cantidad)}</td>
+      <td class="num">${money(l.precio)}</td>
+      <td class="num"><b>${money(l.cantidad*l.precio)}</b></td>
+      <td style="white-space:nowrap"><button type="button" class="btn ghost" onclick="abrirAPULinea('${l.id}')" aria-label="Editar">✏️</button>${esAdmin()? `<button type="button" class="btn ghost" onclick="borrarAPULinea('${l.id}')" aria-label="Eliminar">🗑</button>`:''}</td>
+    </tr>`).join('') || '<tr><td colspan="8" class="muted">Este APU aún no tiene insumos. Toca "＋ Insumo".</td></tr>';
+  $('apuDetBody').innerHTML = `<table style="min-width:600px">
+    <thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th><th>Und.</th><th class="num">Cantidad</th><th class="num">Precio unit.</th><th class="num">Parcial</th><th></th></tr></thead>
+    <tbody>${filas}
+      <tr><td colspan="6"><i>Herramienta menor (${a.herramienta_pct}% de la mano de obra)</i></td><td class="num">${money(c.herr)}</td><td></td></tr>
+      <tr style="background:var(--bg)"><td colspan="6"><b>VALOR UNITARIO (COP / ${esc(a.unidad||'und')})</b></td><td class="num"><b>${money(c.total)}</b></td><td></td></tr>
+    </tbody></table>`;
+}
+function abrirAPU(id){
+  const a = id? state.apus.find(x=>x.id===id) : null;
+  $('apuFormTitle').textContent = a? 'Editar APU' : 'Nuevo APU';
+  $('apuId').value = a? a.id : '';
+  $('apuCodigo').value = a? a.codigo : ''; $('apuDesc').value = a? a.descripcion : '';
+  $('apuUnidad').value = a? a.unidad : ''; $('apuHerr').value = a? String(a.herramienta_pct).replace('.',',') : '5';
+  dlgAPU.showModal();
+}
+async function guardarAPU(ev){
+  ev.preventDefault();
+  const id = $('apuId').value;
+  const o = { codigo:$('apuCodigo').value.trim(), descripcion:$('apuDesc').value.trim(), unidad:$('apuUnidad').value.trim(),
+    herramienta_pct: (()=>{ const n=parseNumero($('apuHerr').value,true); return isFinite(n)? n : 0; })() };
+  if(state.apus.some(x=>x.id!==id && x.codigo.toLowerCase()===o.codigo.toLowerCase())){ alert('Ya existe un APU con el código '+o.codigo+'.'); return; }
+  const nuevoId = id || uuid();
+  const ok = await escribir(async ()=>{
+    if(id) await api('PATCH','apus?id=eq.'+id, o);
+    else await api('POST','apus', {id:nuevoId, ...o});
+  });
+  if(ok){ dlgAPU.close(); if(!id){ verAPU(nuevoId); } }
+}
+async function borrarAPU(id){
+  const a = state.apus.find(x=>x.id===id); if(!a) return;
+  if(!confirm(`¿Eliminar el APU ${a.codigo} y sus ${a.lineas.length} insumos? No se puede deshacer.`)) return;
+  const ok = await escribir(()=>api('DELETE','apus?id=eq.'+id));
+  if(ok){ apuActual = null; dlgAPUDetalle.close(); }
+}
+function abrirAPULinea(lid){
+  const a = state.apus.find(x=>x.id===apuActual); if(!a) return;
+  const l = lid? a.lineas.find(x=>x.id===lid) : null;
+  $('apuLinTitle').textContent = l? 'Editar insumo' : 'Nuevo insumo';
+  $('apuLinId').value = l? l.id : '';
+  $('apuLinTipo').value = l? l.tipo : 'Material';
+  $('apuLinCodigo').value = l? (l.codigo||'') : ''; $('apuLinDesc').value = l? l.descripcion : '';
+  $('apuLinUnidad').value = l? (l.unidad||'') : '';
+  $('apuLinCant').value = l? String(l.cantidad).replace('.',',') : '';
+  $('apuLinPrecio').value = l? agrupar(Math.round(l.precio)) : '';
+  dlgAPULinea.showModal();
+}
+async function guardarAPULinea(ev){
+  ev.preventDefault();
+  const a = state.apus.find(x=>x.id===apuActual); if(!a) return;
+  const lid = $('apuLinId').value;
+  const cant = parseNumero($('apuLinCant').value, true);
+  if(!isFinite(cant)){ alert('La cantidad no es un número válido.'); return; }
+  const o = { tipo:$('apuLinTipo').value, codigo:$('apuLinCodigo').value.trim(), descripcion:$('apuLinDesc').value.trim(),
+    unidad:$('apuLinUnidad').value.trim(), cantidad:cant, precio:desagrupar($('apuLinPrecio').value) };
+  const ok = await escribir(async ()=>{
+    if(lid) await api('PATCH','apu_lineas?id=eq.'+lid, o);
+    else await api('POST','apu_lineas', {apu_id:a.id, orden:a.lineas.length+1, ...o});
+  });
+  if(ok) dlgAPULinea.close();
+}
+function borrarAPULinea(lid){ if(confirm('¿Eliminar este insumo del APU?')) escribir(()=>api('DELETE','apu_lineas?id=eq.'+lid)); }
+
+// ----- Pegar desde Excel: convierte lo copiado al formato de la app -----
+// Acepta números como los copia Excel en Colombia (1.234,56 / 0,02 / $ 123.500) o en inglés (1,234.56 / 0.02)
+function parseNumero(v, preferDecimal){
+  if(v==null) return NaN;
+  let s = String(v).trim().replace(/[$\s ]/g,'').replace(/%$/,'');
+  if(s==='' || s==='-' || s==='—') return NaN;
+  if(/^[+-]?\d*[.,]?\d+e[+-]?\d+$/i.test(s)) return parseFloat(s.replace(',','.'));
+  const neg = /^\(.*\)$/.test(s) || s.startsWith('-');
+  s = s.replace(/[()\-+]/g,'');
+  const punto = s.includes('.'), coma = s.includes(',');
+  let n;
+  if(punto && coma){
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')) n = parseFloat(s.replace(/\./g,'').replace(',','.'));
+    else n = parseFloat(s.replace(/,/g,''));
+  } else if(coma){
+    const p = s.split(',');
+    n = p.length>2 ? parseFloat(s.replace(/,/g,'')) : parseFloat(s.replace(',','.'));
+  } else if(punto){
+    const p = s.split('.');
+    const pareceMiles = p.length>2 || (/^\d{1,3}$/.test(p[0]) && p[0]!=='0' && /^\d{3}$/.test(p[1]||''));
+    const ambiguoCant = preferDecimal && p.length===2 && p[0].length===1; // "1.500" en una cantidad = 1,5
+    n = (pareceMiles && !ambiguoCant) ? parseFloat(s.replace(/\./g,'')) : parseFloat(s);
+  } else n = parseFloat(s);
+  return isNaN(n)? NaN : (neg? -n : n);
+}
+function inferirTipo(cod, uni, desc){
+  const c=(cod||'').toUpperCase(), u=(uni||'').toLowerCase().trim(), d=(desc||'').toLowerCase();
+  if(/^MO[-_ ]?/.test(c) || /^(jornal|hh|h-h|dia|día)$/.test(u) || /(oficial|ayudante|maestro|soldador|electricista|plomero|operario|cuadrilla|mano de obra)/.test(d)) return 'Mano de obra';
+  if(/(volqueta|transporte|acarreo|flete)/.test(d) || u==='viaje') return 'Transporte';
+  if(/(equipo|retroexcavadora|vibrador|mezcladora|andamio|compresor|taladro|formaleta|bomba)/.test(d) || /^(hora|h|hr)$/.test(u)) return 'Equipo';
+  return 'Material';
+}
+function mapearColumnas(f){
+  const m = {};
+  f.forEach((c,i)=>{
+    const t = c.trim();
+    if(/^(insumo|c[oó]d(igo)?\.?|[ií]tem)$/i.test(t)) m.cod = i;
+    else if(/^(descripci[oó]n|detalle|concepto|nombre)$/i.test(t)) m.desc = i;
+    else if(/^(unidad|und\.?|u\.?m\.?)$/i.test(t)) m.uni = i;
+    else if(/^(cantidad|cant\.?|consumo|rendimiento)$/i.test(t)) m.cant = i;
+    else if(/^(precio.*|valor\s+unit.*|vr\.?\s*unit.*|p\.?\s*unit.*)$/i.test(t)) m.prec = i;
+    else if(/^(parcial|subtotal|valor\s+parcial|vr\.?\s*parcial|total)$/i.test(t)) m.parc = i;
+    else if(/^(tipo|grupo|categor[ií]a)$/i.test(t)) m.tipo = i;
+  });
+  return (m.desc!=null && m.cant!=null && (m.prec!=null || m.parc!=null))? m : null;
+}
+function ultimoNumero(f){ for(let i=f.length-1;i>=0;i--){ const n=parseNumero(f[i]); if(isFinite(n)) return n; } return NaN; }
+function parsearAPUs(texto, opc){
+  const res = { apus:[], avisos:[] };
+  const filas = String(texto||'').replace(/\r/g,'').split('\n').map(l=>l.split('\t').map(c=>c.trim()));
+  while(filas.length && filas[filas.length-1].every(c=>c==='')) filas.pop();
+  if(!filas.length){ res.avisos.push('No hay nada pegado.'); return res; }
+  if(!String(texto).includes('\t')) res.avisos.push('No veo columnas. Copia las celdas directamente desde Excel (no desde una foto ni un PDF).');
+  const esEnc = f => f.some(c=>/^unidad\s*:$/i.test(c));
+  const nuevo = f => {
+    const i = f.findIndex(c=>/^unidad\s*:$/i.test(c));
+    const unidad = (f.slice(i+1).find(c=>c!=='')||'').trim();
+    const antes = f.slice(0,i).filter(c=>c!=='');
+    let codigo='', descripcion='';
+    if(antes.length>=2){ codigo=antes[0]; descripcion=antes.slice(1).join(' '); }
+    else if(antes.length===1){
+      const m = antes[0].match(/^([A-Za-z]{1,5}[-\s]?\d{1,4}(?:\.\d+)*)\s+(.+)$/);
+      if(m){ codigo=m[1]; descripcion=m[2]; } else descripcion=antes[0];
     }
+    return { codigo, descripcion, unidad, lineas:[], cols:null, valorExcel:NaN, herrParcial:NaN, cerrado:false };
+  };
+  const proceso = (a, f) => {
+    const cols = mapearColumnas(f);
+    if(cols){ a.cols = cols; return; }
+    if(f.some(c=>/^valor\s+unitario/i.test(c))){ a.valorExcel = ultimoNumero(f); a.cerrado = true; return; }
+    if(a.cerrado || !a.cols) return;
+    const c = a.cols;
+    const desc = (f[c.desc]||'').trim();
+    if(!desc) return;
+    if(/^(sub)?total/i.test(desc)) return;
+    if(/herramienta/i.test(desc)){ a.herrParcial = ultimoNumero(f); return; }
+    const cod = c.cod!=null? (f[c.cod]||'').trim() : '';
+    const uni = c.uni!=null? (f[c.uni]||'').trim() : '';
+    let cant = c.cant!=null? parseNumero(f[c.cant], true) : NaN;
+    let prec = c.prec!=null? parseNumero(f[c.prec]) : NaN;
+    const parc = c.parc!=null? parseNumero(f[c.parc]) : NaN;
+    if(isFinite(prec) && prec>0 && isFinite(parc)){
+      // Excel a veces redondea la cantidad que muestra: se recalcula con el parcial
+      if(!isFinite(cant) || Math.abs(cant*prec-parc) > Math.max(1, Math.abs(parc)*0.01)) cant = parc/prec;
+    } else if(!isFinite(prec) && isFinite(parc) && isFinite(cant) && cant>0) prec = parc/cant;
+    if(!isFinite(cant) || !isFinite(prec)){ res.avisos.push(`${a.codigo||'APU'}: se omitió "${desc}" (sin cantidad o sin precio).`); return; }
+    let tipo = inferirTipo(cod, uni, desc);
+    if(c.tipo!=null){ const t=(f[c.tipo]||'').trim().toLowerCase(); const hit = TIPOS_APU.find(x=>x.toLowerCase()===t); if(hit) tipo = hit; }
+    a.lineas.push({ tipo, codigo:cod, descripcion:desc, unidad:uni, cantidad:cant, precio:prec });
+  };
+  let actual = null;
+  const cerrar = () => { if(actual){ res.apus.push(actual); actual = null; } };
+  if(filas.some(esEnc)){
+    for(const f of filas){
+      if(esEnc(f)){ cerrar(); actual = nuevo(f); continue; }
+      if(actual) proceso(actual, f);
+    }
+    cerrar();
+  } else {
+    // Tabla de insumos sin encabezado de APU: se usa lo escrito en el formulario
+    if(!opc || !opc.descripcion){ res.avisos.push('No encontré el encabezado del APU (la fila con "Unidad:"). Si pegaste solo la tabla de insumos, escribe abajo el código, la unidad y la descripción del APU.'); }
+    else {
+      actual = { codigo:opc.codigo||'', descripcion:opc.descripcion, unidad:opc.unidad||'', lineas:[], cols:null, valorExcel:NaN, herrParcial:NaN, cerrado:false };
+      for(const f of filas) proceso(actual, f);
+      if(!actual.cols) res.avisos.push('No encontré la fila de títulos de la tabla (Descripción, Cantidad, Precio…).');
+      cerrar();
+    }
+  }
+  // porcentaje de herramienta menor, sacado del parcial de Excel
+  let n = 0;
+  res.apus.forEach(a=>{
+    const mo = a.lineas.filter(l=>l.tipo==='Mano de obra').reduce((s,l)=>s+l.cantidad*l.precio,0);
+    a.herramienta_pct = (isFinite(a.herrParcial) && mo>0)? Math.round(a.herrParcial/mo*1000)/10 : 0;
+    if(!a.codigo){ do{ n++; a.codigo = 'APU-'+String(n).padStart(3,'0'); }while(state.apus.some(x=>x.codigo===a.codigo)||res.apus.some(x=>x!==a&&x.codigo===a.codigo)); a.codigoAuto = true; }
+    a.valorCalc = apuCalc({lineas:a.lineas, herramienta_pct:a.herramienta_pct}).total;
+  });
+  if(!res.apus.length && !res.avisos.length) res.avisos.push('No reconocí ningún APU en lo pegado.');
+  return res;
+}
+let pegadoListo = null;
+function pgCambio(){ pegadoListo = null; $('pgImportar').disabled = true; $('pgVista').innerHTML = ''; }
+function abrirPegarAPU(){
+  if(!SETUP_APU_LISTO){ alert('Falta un paso de configuración único en Supabase (apu-soldador.sql). Avísale al administrador.'); return; }
+  $('pgTexto').value=''; $('pgCodigo').value=''; $('pgUnidad').value=''; $('pgDesc').value='';
+  $('pgReemplazar').checked=false; $('pgReemplazarWrap').style.display = esAdmin()? '' : 'none';
+  pgCambio(); dlgPegarAPU.showModal();
+}
+function analizarPegado(){
+  const r = parsearAPUs($('pgTexto').value, { codigo:$('pgCodigo').value.trim(), descripcion:$('pgDesc').value.trim(), unidad:$('pgUnidad').value.trim() });
+  const vistos = new Set();
+  r.apus.forEach(a=>{
+    const k = a.codigo.toLowerCase();
+    const existe = state.apus.find(x=>x.codigo.toLowerCase()===k);
+    a.estado = vistos.has(k)? 'repetido' : existe? 'existe' : (a.lineas.length? 'nuevo' : 'vacio');
+    a.existenteId = existe? existe.id : null;
+    vistos.add(k);
+  });
+  pegadoListo = r;
+  const reemplaza = esAdmin() && $('pgReemplazar').checked;
+  const etiqueta = a => a.estado==='nuevo'? '<span class="tag aporte">Nuevo</span>'
+    : a.estado==='existe'? (reemplaza? '<span class="tag warn">Reemplaza el existente</span>' : '<span class="tag rojo">Ya existe: se omite</span>')
+    : a.estado==='repetido'? '<span class="tag rojo">Repetido en lo pegado: se omite</span>' : '<span class="tag rojo">Sin insumos: se omite</span>';
+  const cmp = a => {
+    if(!isFinite(a.valorExcel)) return '';
+    const dif = a.valorCalc - a.valorExcel;
+    return Math.abs(dif) <= Math.max(2, Math.abs(a.valorExcel)*0.001)
+      ? `<br><span class="muted">✓ coincide con el valor de Excel (${money(a.valorExcel)})</span>`
+      : `<br><span class="muted" style="color:var(--bad)">⚠ Excel decía ${money(a.valorExcel)} (diferencia ${money(dif)})</span>`;
+  };
+  const filas = r.apus.map(a=>`<tr>
+    <td><b>${esc(a.codigo)}</b>${a.codigoAuto?'<br><span class="muted">código asignado</span>':''}</td>
+    <td>${esc(a.descripcion)}</td><td>${esc(a.unidad)}</td>
+    <td class="num">${a.lineas.length}</td>
+    <td class="num"><b>${money(a.valorCalc)}</b>${cmp(a)}</td>
+    <td>${etiqueta(a)}</td></tr>`).join('');
+  const avisos = r.avisos.map(x=>`<div class="alert warn" style="margin-top:6px">${esc(x)}</div>`).join('');
+  $('pgVista').innerHTML = (r.apus.length? `<div class="panel" style="margin:10px 0 0"><table style="min-width:520px">
+      <thead><tr><th>Código</th><th>Descripción</th><th>Und.</th><th class="num">Insumos</th><th class="num">Valor unit.</th><th>Estado</th></tr></thead>
+      <tbody>${filas}</tbody></table></div>` : '') + avisos;
+  const importables = r.apus.filter(a=> a.estado==='nuevo' || (a.estado==='existe' && reemplaza && a.lineas.length));
+  $('pgImportar').disabled = importables.length===0;
+  $('pgImportar').textContent = importables.length? `Importar ${importables.length} APU` : 'Importar';
+}
+async function importarPegado(){
+  if(!pegadoListo) return;
+  const reemplaza = esAdmin() && $('pgReemplazar').checked;
+  const aImportar = pegadoListo.apus.filter(a=> a.estado==='nuevo' || (a.estado==='existe' && reemplaza && a.lineas.length));
+  if(!aImportar.length) return;
+  const apusRows = [], lineasRows = [];
+  aImportar.forEach(a=>{
+    const id = uuid();
+    apusRows.push({ id, codigo:a.codigo, descripcion:a.descripcion||a.codigo, unidad:a.unidad||'', herramienta_pct:a.herramienta_pct });
+    a.lineas.forEach((l,i)=> lineasRows.push({ apu_id:id, orden:i+1, tipo:l.tipo, codigo:l.codigo||'', descripcion:l.descripcion, unidad:l.unidad||'', cantidad:l.cantidad, precio:l.precio }));
+  });
+  const ok = await escribir(async ()=>{
+    for(const a of aImportar){ if(a.estado==='existe' && a.existenteId) await api('DELETE','apus?id=eq.'+a.existenteId); }
+    await api('POST','apus', apusRows);
+    for(let i=0;i<lineasRows.length;i+=300) await api('POST','apu_lineas', lineasRows.slice(i,i+300));
+  });
+  if(ok){ dlgPegarAPU.close(); alert(`Listo: se importaron ${aImportar.length} APU con ${lineasRows.length} insumos.`); }
+}
+
+
+// ----- Avance del soldador y recibos -----
+function renderSolAvance(c){
+  const av = Math.max(0, Math.min(100, state.soldCfg.avance||0));
+  const ganado = c.cargos*av/100;
+  const pagadoPct = c.cargos? Math.min(100, c.adelantos/c.cargos*100) : 0;
+  const dif = c.adelantos - ganado;
+  const difTxt = !c.cargos? '' : dif>0.5
+    ? `Se le ha adelantado <b>${money(dif)}</b> por encima de lo que lleva hecho.`
+    : dif<-0.5 ? `Según su avance, ya ganó <b>${money(-dif)}</b> que aún no se le han pagado.` : 'Lo pagado va al día con el avance.';
+  $('solAvance').innerHTML = `<div class="socpanel" style="border-left-color:var(--good)">
+    <h3>📈 Avance de la obra del soldador <span class="muted">(contrato de la estructura)</span></h3>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><span class="muted">Obra hecha</span><b style="font-size:22px">${fmtCant(av)}%</b></div>
+    <div class="bar" style="height:14px"><i style="width:${av}%"></i></div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px"><span class="muted">Pagado del contrato</span><b style="font-size:22px">${fmtCant(Math.round(pagadoPct*10)/10)}%</b></div>
+    <div class="bar" style="height:14px"><i class="warn" style="width:${pagadoPct}%"></i></div>
+    <div class="detcards" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(105px,1fr))">
+      <div><div class="l">Valor de lo hecho</div><div class="v">${money(ganado)}</div></div>
+      <div><div class="l">Le hemos dado</div><div class="v">${money(c.adelantos)}</div></div>
+      <div><div class="l">Le falta por recibir</div><div class="v">${money(Math.max(c.falta,0))}</div></div>
+    </div>
+    <p class="muted">${difTxt}${state.soldCfg.actualizado? ' · Avance actualizado el '+fechaCorta(state.soldCfg.actualizado):''}</p>
+    ${esAdmin()? '<div class="toolbar" style="margin:8px 0 0"><button class="btn sec sm" onclick="editarSolAvance()">✏️ Actualizar avance</button></div>' : ''}
+  </div>`;
+}
+async function editarSolAvance(){
+  const v = prompt('¿Qué porcentaje de la obra del soldador va hecho? (0 a 100)', String(state.soldCfg.avance||0).replace('.',','));
+  if(v===null) return;
+  const n = parseNumero(v, true);
+  if(!isFinite(n) || n<0 || n>100){ alert('Escribe un número entre 0 y 100.'); return; }
+  escribir(()=>api('PATCH','soldador_cfg?id=eq.1',{avance:n, actualizado:new Date().toISOString().slice(0,10)}));
+}
+let reciboArchivo = null;
+function renderSolRecibos(){
+  const cont = $('solRecibos'); if(!cont) return;
+  cont.innerHTML = state.recibos.map(r=>`<div class="fitem" onclick="verRecibo('${r.id}')">
+      <img src="${urlFoto(r.storage_path)}" loading="lazy" alt="${esc(r.concepto||'Recibo')}">
+      <div class="fetiqueta">${fechaCorta(r.fecha)}${r.valor? ' · '+money(r.valor):''}</div></div>`).join('')
+    || '<p class="muted" style="padding:8px 2px">Aún no hay recibos subidos.</p>';
+}
+function solSubirRecibo(camara){
+  if(!SETUP_SOLDADOR_LISTO){ alert('Falta un paso de configuración único en Supabase (apu-soldador.sql). Avísale al administrador.'); return; }
+  $(camara? 'solFotoCam' : 'solFotoGal').click();
+}
+function solReciboElegido(inp){
+  if(!inp.files || !inp.files.length) return;
+  reciboArchivo = inp.files[0]; inp.value='';
+  $('rcConcepto').value=''; $('rcValor').value='';
+  dlgReciboDatos.showModal();
+}
+async function solConfirmarRecibo(ev){
+  ev.preventDefault();
+  const archivo = reciboArchivo; reciboArchivo = null;
+  const concepto = $('rcConcepto').value.trim(), valor = desagrupar($('rcValor').value);
+  dlgReciboDatos.close();
+  if(!archivo) return;
+  const barra = $('solSubiendo'); barra.style.display=''; barra.textContent='📤 Subiendo recibo…'; ocupado = true;
+  try{
+    const blob = await comprimirImagen(archivo, 1800, 0.8);
+    const idf = Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    const ext = (blob.type==='image/jpeg' || !blob.type) ? 'jpg' : blob.type.split('/')[1].replace('jpeg','jpg');
+    const path = 'recibos/'+new Date().toISOString().slice(0,10)+'/'+idf+'.'+ext;
+    await subirArchivoStorage(path, blob);
+    await api('POST','soldador_recibos',{ storage_path:path, concepto, valor, fecha:new Date().toISOString().slice(0,10), subido_por:NOMBRE_ROL[miRol]||'' });
     barra.style.display='none';
     await cargarTodo(); render();
   }catch(e){
     barra.style.display='none';
-    if(String(e.message).includes('404')||String(e.message).includes('fotos_obra')||String(e.message).includes('fotos-obra')){
-      SETUP_FOTOS_LISTO = false; render();
-    }
-    alert('No se pudieron subir todas las fotos.\n\nDetalle: '+e.message);
-  } finally { ocupado = false; }
+    alert('No se pudo subir el recibo. Revisa tu internet e inténtalo de nuevo.\n\nDetalle: '+e.message);
+  }finally{ ocupado = false; }
 }
-function verFotoGrande(id){
-  const f = state.fotos.find(x=>x.id===id); if(!f) return;
-  const et = state.etapas.find(e=>e.id===f.etapa_id);
-  $('fvTitle').textContent = et? et.nombre : 'Foto de la obra';
-  $('fvImg').src = urlFoto(f.storage_path);
-  $('fvMeta').innerHTML = `${fechaCorta(f.fecha)}${f.subido_por? ' · subida por '+esc(f.subido_por):''}${f.nota? '<br>'+esc(f.nota):''}`;
-  $('fvBtnBorrar').style.display = esAdmin()? '' : 'none';
-  $('fvBtnBorrar').onclick = (e)=>{ e.preventDefault(); borrarFoto(f.id, f.storage_path); };
-  dlgFotoVer.showModal();
-}
-async function borrarFoto(id, path){
-  if(!confirm('¿Eliminar esta foto para todos?')) return;
-  const ok = await escribir(async ()=>{
-    await fetch(cfg.url.replace(/\/+$/,'')+'/storage/v1/object/fotos-obra/'+path, {
-      method:'DELETE', headers:{ 'apikey':cfg.key, 'Authorization':'Bearer '+cfg.key, 'X-Clave':cfg.clave } });
-    await api('DELETE','fotos_obra?id=eq.'+id);
-  });
-  if(ok) dlgFotoVer.close();
+function verRecibo(id){
+  const r = state.recibos.find(x=>x.id===id); if(!r) return;
+  $('rvTitle').textContent = r.concepto || 'Recibo';
+  $('rvImg').src = urlFoto(r.storage_path);
+  $('rvMeta').innerHTML = `${fechaCorta(r.fecha)}${r.valor? ' · '+money(r.valor):''}${r.subido_por? '<br>Subido por '+esc(r.subido_por):''}`;
+  $('rvBtnBorrar').onclick = async (e)=>{ e.preventDefault();
+    if(!confirm('¿Eliminar este recibo?')) return;
+    const ok = await escribir(async ()=>{
+      await fetch(cfg.url.replace(/\/+$/,'')+'/storage/v1/object/fotos-obra/'+r.storage_path, { method:'DELETE', headers:{ 'apikey':cfg.key, 'Authorization':'Bearer '+cfg.key, 'X-Clave':cfg.clave } });
+      await api('DELETE','soldador_recibos?id=eq.'+id); });
+    if(ok) dlgReciboVer.close(); };
+  dlgReciboVer.showModal();
 }
 
 // ================== CRUD ==================
@@ -1277,8 +1870,11 @@ function exportarExcel(){
     ['Venta estimada', state.ventas.reduce((a,v)=>a+v.valor,0)],
     ['Utilidad proyectada', util]];
 
+  const hSol = [['Fecha','Contrato','Tipo','Concepto','Valor','Nota'], ...state.soldador.map(m=>[m.fecha, NOM_CONTRATO[m.contrato||'estructura'], (TIPOS_SOL[m.tipo]||{n:m.tipo}).n, m.concepto, m.valor, m.nota||''])];
+  const hApu = [['APU','Descripción APU','Unidad APU','Tipo','Código insumo','Insumo','Unidad','Cantidad','Precio unit.','Parcial','Valor unitario APU']];
+  state.apus.forEach(a=>{ const c=apuCalc(a); a.lineas.forEach(l=>hApu.push([a.codigo,a.descripcion,a.unidad,l.tipo,l.codigo||'',l.descripcion,l.unidad||'',l.cantidad,l.precio,Math.round(l.cantidad*l.precio),''])); hApu.push([a.codigo,a.descripcion,a.unidad,'Herramienta menor','','','','','',Math.round(c.herr),'']); hApu.push([a.codigo,'VALOR UNITARIO','','','','','','','','',Math.round(c.total)]); });
   const hojas = [ ['Resumen',hRes], ['Ingresos y Egresos',hMov], ['Inventario Stock',hStock],
-    ['Inventario Movimientos',hInvMov], ['Socios',hSoc], ['Presupuesto',hPre], ['Cronograma',hCro] ];
+    ['Inventario Movimientos',hInvMov], ['Socios',hSoc], ['Presupuesto',hPre], ['Cronograma',hCro], ['Soldador',hSol], ['APU',hApu] ];
 
   const sheetsXml = hojas.map((h,i)=>`<sheet name="${xesc(h[0])}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('');
   const relsXml = hojas.map((h,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('');
@@ -1338,7 +1934,7 @@ async function iniciar(){
     ultimaSync = new Date(); pintarSync(false);
     $('cargando').style.display='none';
     render();
-    if(!state.socios.length){
+    if(!state.socios.length && !esSoldador()){
       alert('Conectó, pero no hay datos. Verifica la clave de obra o que el script SQL se haya ejecutado en Supabase.');
       localStorage.removeItem(CFG_KEY);
       if(BAKED_URL && BAKED_KEY) $('cfgCamposSupa').style.display='none';
